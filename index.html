@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeHub</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f8fa;--card:#fff;--tx:#1f2328;--line:#d1d9e0}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--tx:#e6edf3;--line:#30363d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0;overflow-wrap:anywhere}
+input,textarea{width:100%;margin:6px 0;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--tx);font:inherit}
+textarea{height:180px;font:16px monospace}
+button{padding:9px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--tx);font:inherit;margin:4px 6px 0 0}
+#pub{background:#1f883d;color:#fff}
+iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h2>📦 CodeHub</h2>
+<p id="msg"></p>
+<section id="home">
+<div class="card">
+<input id="name" maxlength="60" placeholder="App এর নাম">
+<textarea id="code" placeholder="HTML code paste করুন"></textarea>
+<button id="prev">Preview</button><button id="pub">Publish</button>
+<iframe id="pv" sandbox="allow-scripts" hidden></iframe>
+</div>
+<h3>সব app</h3>
+<div id="list"></div>
+</section>
+<section id="view" hidden>
+<button id="back">← ফিরে যান</button>
+<h3 id="title"></h3>
+<div class="card"><input id="url" readonly><button id="copy">🔗 Copy link</button></div>
+<iframe id="run" sandbox="allow-scripts"></iframe>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// এই দুটো জায়গায় আপনার Supabase এর তথ্য বসান
+const SUPABASE_URL = "https://xrbhhbjvruqztkvnurbm.supabase.co";
+const SUPABASE_KEY = "sb_publishable_V6s2LFckDiOv6V0u_uSCbw_082ZmX8Y";
+
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const db = SUPABASE_URL.startsWith("https://") && window.supabase
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+async function loadList(){
+  const {data, error} = await db.from("apps").select("id,name")
+    .order("created_at", {ascending:false}).limit(100);
+  if(error) return say("তালিকা লোড হয়নি: " + error.message);
+  $("list").replaceChildren(...data.map(a => {
+    const b = document.createElement("button");
+    b.className = "card";
+    b.textContent = "▶ " + a.name;
+    b.onclick = () => location.hash = a.id;
+    return b;
+  }));
+}
+
+async function route(){
+  const id = location.hash.slice(1);
+  $("home").hidden = !!id;
+  $("view").hidden = !id;
+  $("run").srcdoc = "";
+  $("title").textContent = "";
+  $("url").value = location.href;
+  $("copy").textContent = "🔗 Copy link";
+  if(!id || !db) return;
+  const {data, error} = await db.from("apps").select("name,html").eq("id", id).single();
+  if(location.hash.slice(1) !== id) return;
+  if(error) return $("title").textContent = "App পাওয়া যায়নি";
+  $("title").textContent = data.name;
+  $("run").srcdoc = data.html;
+}
+
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("url").value); $("copy").textContent = "✅ Copy হয়েছে"; }
+  catch(e) { $("url").select(); }
+};
+$("prev").onclick = () => { $("pv").hidden = false; $("pv").srcdoc = $("code").value; };
+$("back").onclick = () => location.hash = "";
+$("pub").onclick = async () => {
+  if(!db) return say("আগে Supabase এর URL আর key বসান।");
+  const name = $("name").value.trim(), html = $("code").value;
+  if(!name || !html.trim()) return say("নাম আর code দুটোই দিন।");
+  $("pub").disabled = true;
+  const {data, error} = await db.from("apps").insert({name, html}).select("id").single();
+  $("pub").disabled = false;
+  if(error) return say("Publish হয়নি: " + error.message);
+  $("name").value = $("code").value = "";
+  say("✅ Publish হয়েছে!");
+  await loadList();
+  location.hash = data.id;
+};
+
+addEventListener("hashchange", route);
+if(db){ loadList(); route(); }
+else say("Setup বাকি: Supabase URL আর key বসান। Preview এখনই চলবে।");
+</script>
+</body>
+</html>
